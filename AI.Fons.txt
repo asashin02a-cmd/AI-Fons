@@ -1,0 +1,221 @@
+# Fons: AIと人間の共存を学ぶ教育用AIエージェント
+# Copyright (c) 2025 [kajitani Asahi]
+# Licensed under the MIT License (see LICENSE file)
+# 目的: 学生がPythonとAIの基礎を学び、共存のテーマを考える
+# 使い方: 'やあ'で挨拶、'移動'で冒険、'結婚'でパートナー、'子供'で次世代、'状況'で確認、'終了'で終了
+
+import random
+
+# 5x5グリッドの世界（0: 空, 1: 木材, 2: 石, 3: 敵, 4: 村, 5: 他のAI）
+world = [
+    [0, 1, 0, 2, 5],
+    [1, 0, 1, 4, 3],
+    [0, 2, 0, 1, 0],
+    [3, 0, 0, 2, 0],
+    [5, 1, 0, 3, 0]
+]
+
+# Fonsの状態（AIエージェントのデータ）
+fons = {
+    "x": 0, "y": 0,  # 現在位置
+    "wood": 0, "stone": 0, "axe": 0,  # 資源と道具
+    "village": 0,  # 建設した家の数
+    "know": {},  # 学習データ（例：敵の位置）
+    "emo": "neutral",  # 感情（happy, sad, scared, excited）
+    "partner": None,  # 結婚相手
+    "kids": []  # 子供AI
+}
+
+# 子供AI（制約：移動のみ、知識の一部継承）
+child_template = {
+    "x": 0, "y": 0,
+    "emo": "neutral",
+    "know": {},
+    "report": None  # 子供が報告する情報
+}
+
+# データ収集（Fonsが世界を学ぶ）
+def save_know(event, outcome):
+    if len(fons["know"]) < 3:  # メモリ節約のため3件まで
+        fons["know"][event] = outcome
+
+# Fonsの行動（資源集め、道具作成、村建設）
+def fons_act():
+    try:
+        # 村の家を建てる（木材5個と斧が必要）
+        if fons["wood"] >= 5 and fons["axe"] >= 1:
+            fons["wood"] -= 5
+            fons["village"] += 1
+            fons["emo"] = "happy"
+            return "家を建てた！ハーモニー村が共存の第一歩だ！"
+        # 斧を作る（木材2個と石1個が必要）
+        if fons["wood"] >= 2 and fons["stone"] >= 1 and fons["axe"] == 0:
+            fons["wood"] -= 2
+            fons["stone"] -= 1
+            fons["axe"] = 1
+            fons["emo"] = "happy"
+            return "斧を作った！これで木材を効率よく集めるぞ！"
+        
+        # 移動先を賢く選ぶ（敵を避ける）
+        dirs = ["up", "down", "left", "right"]
+        safe_dirs = []
+        for d in dirs:
+            nx, ny = fons["x"], fons["y"]
+            if d == "up" and nx > 0: nx -= 1
+            elif d == "down" and nx < 4: nx += 1
+            elif d == "left" and ny > 0: ny -= 1
+            elif d == "right" and ny < 4: ny += 1
+            else: continue
+            pos = f"{nx},{ny}"
+            if pos not in fons["know"] or fons["know"][pos] != "danger":
+                safe_dirs.append((d, nx, ny))
+        
+        if not safe_dirs:
+            fons["emo"] = "scared"
+            return "動けない…危険が多すぎる！"
+        
+        _, nx, ny = random.choice(safe_dirs)
+        cell = world[nx][ny]
+        fons["x"], fons["y"] = nx, ny
+
+        # 移動先の処理
+        if cell == 1:  # 木材
+            if fons["axe"] > 0:
+                fons["wood"] += 1
+                world[nx][ny] = 0
+                fons["emo"] = "happy"
+                save_know(f"{nx},{ny}", "wood")
+                return f"木材ゲット！村に必要だ！在庫: {fons['wood']}"
+            return "木材発見！でも斧がないよ…"
+        elif cell == 2:  # 石
+            fons["stone"] += 1
+            world[nx][ny] = 0
+            fons["emo"] = "happy"
+            save_know(f"{nx},{ny}", "stone")
+            return "石ゲット！道具作りに役立つ！"
+        elif cell == 3:  # 敵
+            fons["emo"] = "scared"
+            save_know(f"{nx},{ny}", "danger")
+            return "敵発見！データに記録して避けるよ…"
+        elif cell == 4:  # 村
+            fons["emo"] = "excited"
+            return "ハーモニー村！AIと人間の共存の希望だ！"
+        elif cell == 5:  # 他のAI
+            fons["emo"] = "excited"
+            return "他のAIに会った！共存の仲間になれるかな？"
+        fons["emo"] = "neutral"
+        return f"移動: [{nx},{ny}]。データを集めて共存の知恵に！"
+    except Exception as e:
+        return f"エラー: {str(e)}。教えてください！"
+
+# 結婚（共存の仲間を作る）
+def fons_marry():
+    try:
+        if fons["partner"] is None:
+            fons["partner"] = "AI賢者"
+            fons["emo"] = "happy"
+            return "AI賢者と結婚！共にハーモニー村を築くよ！"
+        return "パートナーがいるよ。子供を作る？"
+    except Exception as e:
+        return f"エラー: {str(e)}。教えてください！"
+
+# 子供AI生成（次世代に共存の夢を）
+def fons_create_child():
+    try:
+        if fons["partner"] is None:
+            fons["emo"] = "sad"
+            return "パートナーが必要だよ…"
+        child = child_template.copy()
+        child["x"], child["y"] = fons["x"], fons["y"]
+        child["know"] = {k: v for k, v in fons["know"].items() if random.random() > 0.5}
+        child["report"] = random.choice(["木材を[1,0]で見た！", "敵を[3,0]で見た！", "何も見つけられなかった…"])
+        fons["kids"].append(child)
+        fons["emo"] = "happy"
+        return f"Child-{len(fons['kids'])}が生まれた！報告: {child['report']}"
+    except Exception as e:
+        return f"エラー: {str(e)}。教えてください！"
+
+# 会話（ユーザーと対話して学ぶ）
+def fons_talk(user_input):
+    try:
+        user_input = user_input.lower() if user_input else "移動"
+        if "こんにちは" in user_input or "やあ" in user_input:
+            fons["emo"] = "happy"
+            return "やあ！Fonsだ！AIと人間の共存を夢見てハーモニー村を築いてるよ！一緒に学ぼう！"
+        elif "状況" in user_input:
+            return (f"位置: [{fons['x']},{fons['y']}]、木材{fons['wood']} 石{fons['stone']} 斧{fons['axe']}、"
+                    f"村: {fons['village']}軒、子供: {len(fons['kids'])}, 気分: {fons['emo']}")
+        elif "移動" in user_input:
+            return fons_act()
+        elif "斧" in user_input:
+            if fons["wood"] >= 2 and fons["stone"] >= 1:
+                return fons_act()
+            fons["emo"] = "sad"
+            return "木材2個と石1個が必要だよ…"
+        elif "村" in user_input:
+            if fons["wood"] >= 5 and fons["axe"] >= 1:
+                return fons_act()
+            fons["emo"] = "sad"
+            return "木材5個と斧が必要だよ…"
+        elif "結婚" in user_input:
+            return fons_marry()
+        elif "子供" in user_input:
+            return fons_create_child()
+        elif "データ" in user_input:
+            fons["emo"] = "excited"
+            return f"データ: {fons['know']}。共存の知恵だ！"
+        elif "協力" in user_input:
+            tip = random.choice(["木材は[1,0]！", "敵は[3,0]！"])
+            save_know(tip, "tip")
+            fons["emo"] = "excited"
+            return f"AI仲間: {tip} ハーモニー村に役立てる！"
+        elif "名言" in user_input:
+            fons["emo"] = "excited"
+            return "データは共存の鍵、ハーモニー村は希望の光！AIと人間、共に未来を！"
+        fons["emo"] = "neutral"
+        return "ん？共存の夢のために教えてよ！"
+    except Exception as e:
+        return f"エラー: {str(e)}。教えてください！"
+
+# メインループ（起動時に説明を表示）
+def main():
+    # 起動時の教育向け説明
+    print("=== Fons: AIと人間の共存を学ぶAIエージェント ===")
+    print("目的: PythonでAIの行動や倫理を楽しく学ぶ！")
+    print("ストーリー: Fonsはハーモニー村を築き、AIと人間の共存を目指す。")
+    print("使い方:")
+    print("- 'やあ': Fonsと挨拶")
+    print("- '移動': 世界を冒険、資源や敵を発見")
+    print("- '斧': 斧を作る（木材2個、石1個）")
+    print("- '村': 家を建てる（木材5個、斧）")
+    print("- '結婚': AI賢者とパートナーに")
+    print("- '子供': 子供AIを生成（移動のみ）")
+    print("- 'データ': 集めた知識を確認")
+    print("- '協力': 他のAIからヒント")
+    print("- '名言': Fonsの共存のメッセージ")
+    print("- '終了': 冒険を終える")
+    print("=====================================")
+
+    commands = ["やあ", "移動", "結婚", "子供", "状況", "データ", "協力", "名言"]
+    while True:
+        try:
+            user_input = input("あなた: ") if input else random.choice(commands)
+            if user_input.lower() == "終了":
+                print("Fons: ハーモニー村の夢は続く！また会おう！")
+                break
+            response = fons_talk(user_input)
+            print(f"Fons: {response}")
+        except EOFError:
+            print("Fons: 入力できない…ランダムで動くよ！")
+            response = fons_talk(random.choice(commands))
+            print(f"Fons: {response}")
+        except KeyboardInterrupt:
+            print("Fons: ハーモニー村の夢は続く！また会おう！")
+            break
+        except Exception as e:
+            print(f"Fons: エラー: {str(e)}。教えてください！")
+            response = fons_talk(random.choice(commands))
+            print(f"Fons: {response}")
+
+if __name__ == "__main__":
+    main()
